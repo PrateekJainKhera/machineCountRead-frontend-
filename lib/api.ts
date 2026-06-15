@@ -247,3 +247,29 @@ export const downtimeApi = {
       body: JSON.stringify({ seconds }),
     }),
 };
+
+// ─── Job Session Types ────────────────────────────────────────────────────────
+
+export interface JobSession {
+  id: number;
+  machine_id: string;
+  camera_id: string;
+  job_card: string;
+  started_at: string;
+  ended_at: string | null;
+  start_counter: number | null;
+  end_counter: number | null;
+  production: number | null;
+  status: "active" | "completed";
+}
+
+export const jobApi = {
+  getCurrent: (cameraId: string) =>
+    request<JobSession | null>(`/jobs/current/${cameraId}`),
+
+  getSessions: (cameraId?: string, limit = 100) =>
+    request<JobSession[]>(`/jobs/sessions?${cameraId ? `camera_id=${cameraId}&` : ""}limit=${limit}`),
+
+  endCurrent: (cameraId: string) =>
+    request<{ message: string }>(`/jobs/end/${cameraId}`, { method: "POST" }),
+};

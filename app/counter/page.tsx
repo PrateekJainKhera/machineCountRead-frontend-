@@ -4,12 +4,14 @@ import { useState, useRef, useCallback, useEffect } from "react";
 import {
   api,
   downtimeApi,
+  jobApi,
   MultiOCRResponse,
   OCRResponse,
   LatestReading,
   DowntimeStatus,
   DowntimeEvent,
   DowntimeReason,
+  JobSession,
 } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -96,13 +98,17 @@ export default function CounterPage() {
   const [displayType, setDisplayType] = useState<"lcd" | "led">("led");
   const [maxRate, setMaxRate] = useState("30");
   const [machineId, setMachineId] = useState("MACHINE-1");
-  const [idleThreshold, setIdleThreshold] = useState("300");
+  const [idleThreshold, setIdleThreshold] = useState("30");
 
   // ── Downtime state ──
   const [downtime, setDowntime] = useState<DowntimeStatus | null>(null);
   const [downtimeEvents, setDowntimeEvents] = useState<DowntimeEvent[]>([]);
   const [reasonNote, setReasonNote] = useState("");
   const [savingReason, setSavingReason] = useState(false);
+
+  // ── Job session state ──
+  const [currentJob, setCurrentJob] = useState<JobSession | null>(null);
+  const [jobSessions, setJobSessions] = useState<JobSession[]>([]);
   const [jobcardRoi, setJobcardRoi] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const [roiTarget, setRoiTarget] = useState<"counter" | "jobcard">("counter");
   // videoLoaded = camera registered & stream live (Step 1)
@@ -157,13 +163,17 @@ export default function CounterPage() {
           });
         }
 
-        // Downtime status + log (cheap in-memory backend calls)
+        // Downtime + job status (cheap in-memory backend calls)
         try {
           const dt = await downtimeApi.getStatus(VIDEO_CAM_ID);
           if (!cancelled) setDowntime(dt);
           const evs = await downtimeApi.getEvents(VIDEO_CAM_ID);
           if (!cancelled) setDowntimeEvents(evs);
-        } catch { /* downtime endpoints not critical for reading flow */ }
+          const cj = await jobApi.getCurrent(VIDEO_CAM_ID);
+          if (!cancelled) setCurrentJob(cj);
+          const js = await jobApi.getSessions(VIDEO_CAM_ID);
+          if (!cancelled) setJobSessions(js);
+        } catch { /* downtime/job endpoints not critical for reading flow */ }
 
         // For video files: after capturing any pending reading, check if the video
         // has ended (camera disconnects in one-shot mode). Do NOT do this for RTSP
@@ -1022,6 +1032,94 @@ export default function CounterPage() {
                       )}
                     </>
                   )}
+                </CardContent>
+              </Card>
+            </div>
+          )}
+
+          {/* ── CURRENT JOB + PRODUCTION-PER-JOB LOG ── */}
+          {videoLoaded && (currentJob || jobSessions.length > 0) && (
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+              {/* Current job card */}
+              <Card className={`border shadow-sm ${currentJob ? "border-blue-300" : "border-slate-200"}`}>
+                <CardHeader className="pb-2 pt-4">
+                  <CardTitle className="text-sm font-semibold text-slate-700">Current Job</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {currentJob ? (
+                    <div className="space-y-2">
+                      <p className="font-mono text-2xl font-bold text-blue-700">{currentJob.job_card}</p>
+                      <p className="text-xs text-slate-500">{currentJob.machine_id}</p>
+                      <div className="rounded-lg bg-slate-50 border border-slate-100 divide-y divide-slate-100 mt-2">
+                        <ReadingRow label="Production so far" value={(currentJob.production ?? 0).toLocaleString()} />
+                        <ReadingRow label="Counter" value={`${(currentJob.start_counter ?? 0).toLocaleString()} → ${(currentJob.end_counter ?? 0).toLocaleString()}`} />
+                        <ReadingRow label="Started" value={fmtTime(currentJob.started_at)} />
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="w-full mt-2 border-slate-300 text-slate-600 hover:bg-slate-50"
+                        onClick={async () => {
+                          try {
+                            await jobApi.endCurrent(VIDEO_CAM_ID);
+                            toast.success("Job ended.");
+                            setCurrentJob(null);
+                            setJobSessions(await jobApi.getSessions(VIDEO_CAM_ID));
+                          } catch (err) {
+                            toast.error(err instanceof Error ? err.message : "Could not end job");
+                          }
+                        }}
+                      >
+                        ■ End Job
+                      </Button>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-400 py-6 text-center">No job card in slot</p>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Production-per-job log */}
+              <Card className="border border-slate-200 shadow-sm lg:col-span-2">
+                <CardHeader className="pb-2 pt-4">
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-sm font-semibold text-slate-700">Production per Job</CardTitle>
+                    <Badge variant="secondary">{jobSessions.length}</Badge>
+                  </div>
+                </CardHeader>
+                <CardContent className="p-0">
+                  <div className="overflow-x-auto max-h-72 overflow-y-auto">
+                    <table className="w-full text-xs">
+                      <thead className="sticky top-0 bg-white">
+                        <tr className="border-b border-slate-100 text-slate-400">
+                          <th className="text-left px-4 py-2 font-medium">Job</th>
+                          <th className="text-left px-2 py-2 font-medium">Machine</th>
+                          <th className="text-right px-2 py-2 font-medium">Production</th>
+                          <th className="text-left px-2 py-2 font-medium">Start</th>
+                          <th className="text-left px-2 py-2 font-medium">End</th>
+                          <th className="text-left px-2 py-2 font-medium">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-50">
+                        {jobSessions.map((j) => (
+                          <tr key={j.id} className={j.status === "active" ? "bg-blue-50" : ""}>
+                            <td className="px-4 py-2 font-mono font-semibold text-slate-800">{j.job_card}</td>
+                            <td className="px-2 py-2 text-slate-500">{j.machine_id}</td>
+                            <td className="px-2 py-2 text-right font-mono font-bold text-slate-900">
+                              {(j.production ?? 0).toLocaleString()}
+                            </td>
+                            <td className="px-2 py-2 font-mono">{fmtTime(j.started_at)}</td>
+                            <td className="px-2 py-2 font-mono">
+                              {j.status === "active"
+                                ? <span className="text-blue-600 font-semibold">RUNNING</span>
+                                : fmtTime(j.ended_at)}
+                            </td>
+                            <td className="px-2 py-2 text-slate-400">{j.status}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </CardContent>
               </Card>
             </div>
