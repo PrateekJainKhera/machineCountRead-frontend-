@@ -30,8 +30,7 @@ import {
   Video,
   Play,
   Square,
-  FolderOpen,
-  Monitor,
+  // FolderOpen, Monitor — used only by the hidden Video File / Screen sources
   ChevronDown,
   ChevronUp,
   Crop,
@@ -88,7 +87,9 @@ export default function CounterPage() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   // ── Video / live state ───────────────────────────────────────────────
-  const [videoSourceType, setVideoSourceType] = useState<VideoSourceType>("screen");
+  // Default to webcam — Screen / Video File are hidden for field use (only
+  // Webcam + IP/RTSP are used at the client). See source-type toggle below.
+  const [videoSourceType, setVideoSourceType] = useState<VideoSourceType>("webcam");
   const [videoPath, setVideoPath] = useState("");
   const [webcamIndex, setWebcamIndex] = useState("0");
   const [rtspUrl, setRtspUrl] = useState("");
@@ -410,14 +411,16 @@ export default function CounterPage() {
           active={tab === "video"}
           onClick={() => setTab("video")}
           icon={<Video className="h-3.5 w-3.5" />}
-          label="Live / Screen / Video"
+          label="Live Camera"
         />
+        {/* Image Test hidden for field use — re-enable when testing static images.
         <TabBtn
           active={tab === "image"}
           onClick={() => setTab("image")}
           icon={<ImageIcon className="h-3.5 w-3.5" />}
           label="Image Test"
         />
+        */}
       </div>
 
       {/* ── IMAGE TAB ── */}
@@ -514,10 +517,12 @@ export default function CounterPage() {
               <div className="flex gap-2 flex-wrap">
                 {(
                   [
-                    { type: "screen", icon: <Monitor className="h-3.5 w-3.5" />, label: "Screen" },
+                    // Screen + Video File hidden for field use — only Webcam and
+                    // IP/RTSP are used at the client. Re-add the lines below to restore.
+                    // { type: "screen", icon: <Monitor className="h-3.5 w-3.5" />, label: "Screen" },
                     { type: "webcam", icon: <Camera className="h-3.5 w-3.5" />, label: "Webcam" },
                     { type: "rtsp",   icon: <Wifi    className="h-3.5 w-3.5" />, label: "IP / RTSP" },
-                    { type: "file",   icon: <FolderOpen className="h-3.5 w-3.5" />, label: "Video File" },
+                    // { type: "file",   icon: <FolderOpen className="h-3.5 w-3.5" />, label: "Video File" },
                   ] as const
                 ).map(({ type, icon, label }) => (
                   <button
@@ -951,12 +956,18 @@ export default function CounterPage() {
                         <p className={`text-5xl font-bold font-mono tracking-tight ${videoReading.value != null ? "text-slate-900" : "text-slate-300"}`}>
                           {videoReading.value != null ? videoReading.value.toLocaleString() : "—"}
                         </p>
-                        <p className="text-xs text-slate-400 mt-1">
-                          {videoReading.confidence ? `conf ${Math.round(videoReading.confidence * 100)}%` : "latest reading"}
-                          {videoReading.rate_per_second != null && (
-                            <span className="ml-2">· {videoReading.rate_per_second}/sec</span>
-                          )}
-                        </p>
+                        {videoReading.value == null && videoReading.job_card && !videoReading.job_card.present ? (
+                          <p className="text-xs font-semibold text-amber-600 mt-1">
+                            ⏸ Counter paused — waiting for a job card
+                          </p>
+                        ) : (
+                          <p className="text-xs text-slate-400 mt-1">
+                            {videoReading.confidence ? `conf ${Math.round(videoReading.confidence * 100)}%` : "latest reading"}
+                            {videoReading.rate_per_second != null && (
+                              <span className="ml-2">· {videoReading.rate_per_second}/sec</span>
+                            )}
+                          </p>
+                        )}
                       </div>
 
                       {/* Job card state — shown once a job card ROI is configured */}

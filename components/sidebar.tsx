@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Camera, Activity, Gauge } from "lucide-react";
+import { Camera, Activity, Gauge, Server, LayoutDashboard } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const navItems = [
-  { href: "/counter", label: "Counter Monitor", icon: Gauge },
-  { href: "/cameras", label: "Cameras",         icon: Camera },
+  { href: "/dashboard", label: "Dashboard",       icon: LayoutDashboard },
+  { href: "/machines",  label: "Machine Master",   icon: Server },
+  { href: "/counter",   label: "Counter Monitor",  icon: Gauge },
+  { href: "/cameras",   label: "Cameras",          icon: Camera },
 ];
 
 export function Sidebar() {
